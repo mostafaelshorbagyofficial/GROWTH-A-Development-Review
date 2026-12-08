@@ -30,8 +30,16 @@
    - Daily Activity Reporting (`/reports`, `/reports/[id]`) with all 5 required Arabic fields, one-per-day constraint, editable drafts, file attachments, daily/monthly filters, and review/approval history.
    - In-App Notification Center (`/notifications`) and Team Directory & User Provisioning (`/team`, `/profile`).
 
-5. **Verification & Quality Gates**
+5. **Live Cloud Supabase Provisioning & Verification (`growth-a-management`)**
+   - Created dedicated Free-tier Supabase project **`growth-a-management`** (`ref: lyyultfpacocbqytugiv`, region: `eu-central-1` Frankfurt — optimal latency for `Africa/Cairo`).
+   - Applied all 6 PostgreSQL migrations (`core_schema`, `auth_helpers`, `rls_policies`, `business_logic`, `storage_buckets_and_policies`, `harden_rpc_grants`) directly to production Supabase.
+   - Deployed protected Edge Functions `admin-users` (handles Auth Admin user invitations, setup links, and account bans without exposing `service_role` outside Supabase) and `scheduled-jobs`.
+   - Provisioned initial Super Admin **`mostafaelshorbagyofficial@gmail.com`** (`userId: fcce691f-55f8-400b-ae01-3eeb88d8728c`) via official Supabase Auth invitation, verified `super_admin` role assignment in `public.user_roles`, and permanently locked the one-time bootstrap endpoint (`HTTP 410` + `verify_jwt: true`).
+   - Connected `.env.local` to `https://lyyultfpacocbqytugiv.supabase.co` and passed live cloud security verification (`npm run test:live`: **4 / 4 passed**).
+
+6. **Verification & Quality Gates**
    - `npm test`: **71 / 71 tests passed** (8 unit tests + 63 real PostgreSQL RLS & workflow security tests via PGlite).
+   - `npm run test:live`: **4 / 4 live cloud Supabase security tests passed**.
    - `npm run typecheck`: **0 errors**.
    - `npm run lint`: **0 errors, 0 warnings**.
    - `npm run build`: **Succeeded** (Next.js 16.5.1 production build).

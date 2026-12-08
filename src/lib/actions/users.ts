@@ -8,6 +8,13 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getPublicEnv } from "@/lib/env";
 import { errResult, okResult, type ActionResult } from "@/lib/errors";
 
+function hasLocalServiceRole(): boolean {
+  return Boolean(
+    process.env.SUPABASE_SERVICE_ROLE_KEY &&
+      process.env.SUPABASE_SERVICE_ROLE_KEY.length >= 20,
+  );
+}
+
 const createUserSchema = z.object({
   email: z.string().trim().email("بريد إلكتروني غير صالح"),
   full_name: z.string().trim().min(2, "الاسم مطلوب").max(120),
@@ -34,48 +41,67 @@ export async function createUserAction(
     }
 
     const env = getPublicEnv();
-    const admin = createSupabaseAdminClient();
+    const supabase = await createSupabaseServerClient();
     const email = parsed.data.email.toLowerCase();
     const redirectTo = `${env.NEXT_PUBLIC_SITE_URL}/auth/callback?next=/auth/reset-password`;
 
     let userId: string | undefined;
     let setupLink: string | undefined;
 
-    if (parsed.data.mode === "invite") {
-      const { data, error } = await admin.auth.admin.inviteUserByEmail(email, {
-        data: {
-          full_name: parsed.data.full_name,
-          job_title: parsed.data.job_title || null,
-          phone: parsed.data.phone || null,
-        },
-        redirectTo,
-      });
-      if (error || !data.user) return errResult(error ?? "تعذر إرسال الدعوة");
-      userId = data.user.id;
-    } else {
-      const { data: created, error: createErr } = await admin.auth.admin.createUser({
-        email,
-        email_confirm: true,
-        user_metadata: {
-          full_name: parsed.data.full_name,
-          job_title: parsed.data.job_title || null,
-          phone: parsed.data.phone || null,
-        },
-      });
-      if (createErr || !created.user) return errResult(createErr ?? "تعذر إنشاء الحساب");
-      userId = created.user.id;
+    if (hasLocalServiceRole()) {
+      const admin = createSupabaseAdminClient();
+      if (parsed.data.mode === "invite") {
+        const { data, error } = await admin.auth.admin.inviteUserByEmail(email, {
+          data: {
+            full_name: parsed.data.full_name,
+            job_title: parsed.data.job_title || null,
+            phone: parsed.data.phone || null,
+          },
+          redirectTo,
+        });
+        if (error || !data.user) return errResult(error ?? "تعذر إرسال الدعوة");
+        userId = data.user.id;
+      } else {
+        const { data: created, error: createErr } = await admin.auth.admin.createUser({
+          email,
+          email_confirm: true,
+          user_metadata: {
+            full_name: parsed.data.full_name,
+            job_title: parsed.data.job_title || null,
+            phone: parsed.data.phone || null,
+          },
+        });
+        if (createErr || !created.user) return errResult(createErr ?? "تعذر إنشاء الحساب");
+        userId = created.user.id;
 
-      const { data: linkData, error: linkErr } = await admin.auth.admin.generateLink({
-        type: "recovery",
-        email,
-        options: { redirectTo },
+        const { data: linkData, error: linkErr } = await admin.auth.admin.generateLink({
+          type: "recovery",
+          email,
+          options: { redirectTo },
+        });
+        if (linkErr) return errResult(linkErr);
+        setupLink = linkData?.properties?.action_link;
+      }
+    } else {
+      // Delegate securely to deployed Supabase Edge Function `admin-users`
+      const { data, error } = await supabase.functions.invoke("admin-users", {
+        body: {
+          action: "create_user",
+          email,
+          full_name: parsed.data.full_name,
+          job_title: parsed.data.job_title || null,
+          phone: parsed.data.phone || null,
+          mode: parsed.data.mode,
+          redirect_to: redirectTo,
+        },
       });
-      if (linkErr) return errResult(linkErr);
-      setupLink = linkData?.properties?.action_link;
+      if (error || !data?.userId) {
+        return errResult(data?.error || error?.message || "تعذر إنشاء المستخدم");
+      }
+      userId = data.userId as string;
+      setupLink = data.setupLink as string | undefined;
     }
 
-    // Assign roles through the caller's authenticated client so RLS & audit triggers run as actor
-    const supabase = await createSupabaseServerClient();
     const { data: rolesRows, error: rolesErr } = await supabase
       .from("roles")
       .select("id, key")
@@ -94,7 +120,7 @@ export async function createUserAction(
 
     revalidatePath("/team");
     revalidatePath("/");
-    return okResult({ userId, setupLink });
+    return okResult({ userId: userId!, setupLink });
   } catch (e) {
     return errResult(e);
   }
@@ -128,7 +154,6 @@ export async function updateEmployeeAction(
 
     if (profErr) return errResult(profErr);
 
-    // Sync roles if modifying another user (or if Super Admin)
     if (parsed.data.user_id !== actor.userId || actor.roles.includes("super_admin")) {
       const [{ data: allRoles }, { data: currentRoles }] = await Promise.all([
         supabase.from("roles").select("id, key"),
@@ -189,14 +214,19 @@ export async function toggleUserActiveAction(
       .eq("id", userId);
     if (error) return errResult(error);
 
-    // Also block/unblock at Supabase Auth level when service role is present
     try {
-      const admin = createSupabaseAdminClient();
-      await admin.auth.admin.updateUserById(userId, {
-        ban_duration: isActive ? "none" : "876000h",
-      });
+      if (hasLocalServiceRole()) {
+        const admin = createSupabaseAdminClient();
+        await admin.auth.admin.updateUserById(userId, {
+          ban_duration: isActive ? "none" : "876000h",
+        });
+      } else {
+        await supabase.functions.invoke("admin-users", {
+          body: { action: "toggle_ban", user_id: userId, is_active: isActive },
+        });
+      }
     } catch {
-      // RLS already revokes every permission immediately when is_active = false
+      // RLS immediately blocks deactivated accounts
     }
 
     revalidatePath("/team");
@@ -225,14 +255,28 @@ export async function sendEmployeePasswordResetAction(
 
     if (mode === "link") {
       await requireSuperAdmin();
-      const admin = createSupabaseAdminClient();
-      const { data, error } = await admin.auth.admin.generateLink({
-        type: "recovery",
-        email: target.email,
-        options: { redirectTo },
-      });
-      if (error) return errResult(error);
-      return okResult({ resetLink: data?.properties?.action_link });
+      if (hasLocalServiceRole()) {
+        const admin = createSupabaseAdminClient();
+        const { data, error } = await admin.auth.admin.generateLink({
+          type: "recovery",
+          email: target.email,
+          options: { redirectTo },
+        });
+        if (error) return errResult(error);
+        return okResult({ resetLink: data?.properties?.action_link });
+      } else {
+        const { data, error } = await supabase.functions.invoke("admin-users", {
+          body: {
+            action: "generate_recovery_link",
+            email: target.email,
+            redirect_to: redirectTo,
+          },
+        });
+        if (error || !data?.resetLink) {
+          return errResult(data?.error || error?.message || "تعذر توليد الرابط");
+        }
+        return okResult({ resetLink: data.resetLink as string });
+      }
     }
 
     const { error } = await supabase.auth.resetPasswordForEmail(target.email, {

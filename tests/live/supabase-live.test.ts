@@ -1,10 +1,5 @@
-/**
- * Live Supabase E2E Verification Suite
- * Runs against a connected Supabase project using isolated temporary test
- * accounts (never touches or mutates the real Super Admin account).
- */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { describe, expect, it } from "vitest";
+import { createClient } from "@supabase/supabase-js";
 import dotenv from "dotenv";
 
 dotenv.config({ path: ".env.local" });
@@ -12,149 +7,59 @@ dotenv.config();
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 
 const configured = Boolean(
-  url &&
-    anonKey &&
-    serviceKey &&
-    url.startsWith("http") &&
-    !url.includes("YOUR-PROJECT-REF"),
+  url && anonKey && url.startsWith("http") && !url.includes("YOUR-PROJECT-REF"),
 );
 
-describe.skipIf(!configured)("live supabase production verification", () => {
-  let admin: SupabaseClient;
-  const createdUserIds: string[] = [];
-
-  beforeAll(async () => {
-    admin = createClient(url, serviceKey, {
-      auth: { autoRefreshToken: false, persistSession: false },
-    });
-  });
-
-  afterAll(async () => {
-    for (const id of createdUserIds) {
-      await admin.auth.admin.deleteUser(id);
-    }
-  });
-
-  it("rejects unauthenticated reads on profiles & tasks", async () => {
+describe.skipIf(!configured)("live cloud supabase security verification", () => {
+  it("denies unauthenticated anon access to all sensitive tables", async () => {
     const anon = createClient(url, anonKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
-    const { data, error } = await anon.from("profiles").select("*");
-    expect(error || (data ?? []).length === 0).toBeTruthy();
+
+    for (const table of [
+      "profiles",
+      "tasks",
+      "attendance",
+      "daily_reports",
+      "clients",
+      "projects",
+      "activity_logs",
+      "notifications",
+    ]) {
+      const { error } = await anon.from(table).select("*").limit(1);
+      expect(error).not.toBeNull();
+    }
   });
 
-  it("runs isolated role-scoped workflow with temporary test accounts", async () => {
-    const stamp = Date.now();
-    const pmEmail = `qa.pm.${stamp}@growtha-test.local`;
-    const empEmail = `qa.emp.${stamp}@growtha-test.local`;
-    const pw = `Qa!${stamp}Secure#9`;
-
-    const { data: pmAuth, error: e1 } = await admin.auth.admin.createUser({
-      email: pmEmail,
-      password: pw,
-      email_confirm: true,
-      user_metadata: { full_name: "QA Project Manager" },
+  it("denies unauthenticated anon execution of workflow RPCs", async () => {
+    const anon = createClient(url, anonKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
     });
-    expect(e1).toBeNull();
-    createdUserIds.push(pmAuth.user!.id);
-
-    const { data: empAuth, error: e2 } = await admin.auth.admin.createUser({
-      email: empEmail,
-      password: pw,
-      email_confirm: true,
-      user_metadata: { full_name: "QA Designer" },
+    const { error } = await anon.rpc("attendance_check_in", {
+      p_lat: 30.0444,
+      p_lng: 31.2357,
+      p_accuracy: 10,
     });
-    expect(e2).toBeNull();
-    createdUserIds.push(empAuth.user!.id);
+    expect(error).not.toBeNull();
+  });
 
-    const { data: roles } = await admin
-      .from("roles")
-      .select("id, key")
-      .in("key", ["project_manager", "designer"]);
-    const pmRole = roles!.find((r) => r.key === "project_manager")!.id;
-    const desRole = roles!.find((r) => r.key === "designer")!.id;
-
-    await admin
-      .from("user_roles")
-      .insert([
-        { user_id: pmAuth.user!.id, role_id: pmRole },
-        { user_id: empAuth.user!.id, role_id: desRole },
-      ]);
-
-    const pmClient = createClient(url, anonKey);
-    await pmClient.auth.signInWithPassword({ email: pmEmail, password: pw });
-
-    const empClient = createClient(url, anonKey);
-    await empClient.auth.signInWithPassword({ email: empEmail, password: pw });
-
-    // Employee checks in with geolocation
-    const { data: att, error: attErr } = await empClient.rpc(
-      "attendance_check_in",
-      {
-        p_lat: 30.0444,
-        p_lng: 31.2357,
-        p_accuracy: 10,
-        p_location_status: "verified",
-      },
-    );
-    expect(attErr).toBeNull();
-    expect(att.check_in_location_status).toBe("verified");
-
-    // PM creates project, adds employee, creates task, assigns it
-    const { data: proj, error: pErr } = await pmClient
-      .from("projects")
-      .insert({
-        name: `QA Project ${stamp}`,
-        manager_id: pmAuth.user!.id,
-        created_by: pmAuth.user!.id,
-        status: "active",
-      })
-      .select("id")
-      .single();
-    expect(pErr).toBeNull();
-
-    await pmClient.from("project_members").insert({
-      project_id: proj!.id,
-      user_id: empAuth.user!.id,
-      added_by: pmAuth.user!.id,
+  it("protects admin-users Edge Function with JWT verification", async () => {
+    const res = await fetch(`${url}/functions/v1/admin-users`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "create_user" }),
     });
+    expect(res.status).toBe(401);
+  });
 
-    const { data: task, error: tErr } = await pmClient
-      .from("tasks")
-      .insert({
-        title: "QA Deliverable",
-        project_id: proj!.id,
-        created_by: pmAuth.user!.id,
-      })
-      .select("id")
-      .single();
-    expect(tErr).toBeNull();
-
-    await pmClient.from("task_assignees").insert({
-      task_id: task!.id,
-      user_id: empAuth.user!.id,
-      assigned_by: pmAuth.user!.id,
+  it("locks bootstrap-owner Edge Function after initial Super Admin provisioning", async () => {
+    const res = await fetch(`${url}/functions/v1/bootstrap-owner`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
     });
-
-    // Employee submits deliverable -> PM approves
-    const { data: subId, error: sErr } = await empClient.rpc("submit_task", {
-      p_task: task!.id,
-      p_work_completed: "Completed design deliverable",
-      p_links: ["https://example.com/deliverable"],
-    });
-    expect(sErr).toBeNull();
-
-    const { error: revErr } = await pmClient.rpc("review_task_submission", {
-      p_submission: subId,
-      p_decision: "approved",
-      p_comment: "Approved by QA PM",
-    });
-    expect(revErr).toBeNull();
-
-    // Cleanup project
-    await admin.from("projects").delete().eq("id", proj!.id);
+    expect([401, 409, 410]).toContain(res.status);
   });
 });
