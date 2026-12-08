@@ -6,10 +6,32 @@ import "@fontsource/cairo/600.css";
 import "@fontsource/cairo/700.css";
 import "./globals.css";
 
+const siteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL || "https://growth-a-management1.vercel.app";
+
 export const metadata: Metadata = {
-  title: "GROWTH A — نظام إدارة الأعمال",
+  metadataBase: new URL(siteUrl),
+  title: {
+    default: "GROWTH A — نظام إدارة الأعمال",
+    template: "%s | GROWTH A",
+  },
   description:
-    "منصة إدارة الأعمال والمشاريع والفريق الداخلية لوكالة GROWTH A لتطوير الأعمال والتسويق",
+    "المنصة الداخلية الرسمية لإدارة الأعمال والمشاريع والمهام والحضور وفريق العمل لوكالة GROWTH A لتطوير الأعمال والتسويق.",
+  openGraph: {
+    type: "website",
+    locale: "ar_EG",
+    url: siteUrl,
+    siteName: "GROWTH A",
+    title: "GROWTH A — نظام إدارة الأعمال",
+    description:
+      "المنصة الداخلية الرسمية لإدارة الأعمال والمشاريع والمهام والحضور وفريق العمل لوكالة GROWTH A لتطوير الأعمال والتسويق.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "GROWTH A — نظام إدارة الأعمال",
+    description:
+      "المنصة الداخلية الرسمية لإدارة الأعمال والمشاريع والمهام والحضور وفريق العمل لوكالة GROWTH A لتطوير الأعمال والتسويق.",
+  },
 };
 
 export default function RootLayout({

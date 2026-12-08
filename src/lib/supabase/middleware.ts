@@ -2,7 +2,15 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isSupabaseConfigured } from "../env";
 
-const PUBLIC_PATHS = ["/login", "/auth/callback", "/auth/reset-password", "/setup"];
+const PUBLIC_PATHS = [
+  "/login",
+  "/auth/callback",
+  "/auth/reset-password",
+  "/setup",
+  "/opengraph-image",
+  "/twitter-image",
+  "/icon",
+];
 
 export async function updateSession(request: NextRequest) {
   const { pathname } = request.nextUrl;
