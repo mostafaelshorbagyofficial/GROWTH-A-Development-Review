@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+/* =====================================================================
+ * GROWTH A — Official Brand Identity Theme
+ * Colors strictly derived from the official Brand Identity PDF:
+ *   Primary Green : #0F3E2E
+ *   Warm White    : #F8F6F0
+ *   Charcoal Black: #151515
+ *   Gold          : #D4AF57
+ * ===================================================================== */
+:root {
+  --brand-green: #0f3e2e;
+  --brand-green-hover: #14523d;
+  --brand-green-soft: #e6efe9;
+  --brand-warm-white: #f8f6f0;
+  --brand-surface: #ffffff;
+  --brand-surface-muted: #f1eee5;
+  --brand-black: #151515;
+  --brand-muted: #575b58;
+  --brand-gold: #d4af57;
+  --brand-gold-soft: #f7efd9;
+  --brand-border: #e2ddd0;
+  --brand-danger: #9e2a2b;
+  --brand-danger-soft: #fbeaea;
+}
+
+@theme inline {
+  --color-primary: var(--brand-green);
+  --color-primary-hover: var(--brand-green-hover);
+  --color-primary-soft: var(--brand-green-soft);
+  --color-background: var(--brand-warm-white);
+  --color-surface: var(--brand-surface);
+  --color-surface-muted: var(--brand-surface-muted);
+  --color-foreground: var(--brand-black);
+  --color-muted: var(--brand-muted);
+  --color-gold: var(--brand-gold);
+  --color-gold-soft: var(--brand-gold-soft);
+  --color-border: var(--brand-border);
+  --color-danger: var(--brand-danger);
+  --color-danger-soft: var(--brand-danger-soft);
+  --font-sans: "Cairo", system-ui, -apple-system, sans-serif;
+}
+
+* {
+  border-color: var(--brand-border);
+}
+
+html {
+  direction: rtl;
+  background-color: var(--brand-warm-white);
+  color: var(--brand-black);
+}
+
+body {
+  background-color: var(--brand-warm-white);
+  color: var(--brand-black);
+  font-feature-settings: "kern" 1;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Focus ring matching GROWTH A Gold & Primary Green */
+:focus-visible {
+  outline: 2px solid var(--brand-gold);
+  outline-offset: 2px;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: var(--brand-warm-white);
+}
+::-webkit-scrollbar-thumb {
+  background: #cfc9b8;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--brand-green);
+}
