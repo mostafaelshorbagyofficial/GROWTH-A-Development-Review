@@ -14,6 +14,7 @@
 | Unit Tests | `npm run test:unit` | **PASS (8/8)** | Storage size/MIME validation, `Africa/Cairo` date boundary, filename sanitization, Arabic DB error translation, env guard |
 | PostgreSQL Migration, RLS & Security Tests | `npm run test:db` | **PASS (63/63)** | Executes all 5 SQL migrations in real PostgreSQL and tests multi-account security & business workflows |
 | Production Build | `npm run build` | **PASS** | Next.js 16.5.1 Turbopack production bundle compiled & optimized cleanly (19 routes + Auth proxy) |
+| Production HTTP & Security Headers Probe | `next start` probe | **PASS** | Verified `/` and all 7 protected routes redirect (`307`) to `/login` when unauthenticated; `/login` returns `200` with `lang="ar" dir="rtl"`, `GROWTH A` branding, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy: geolocation=(self), camera=(), microphone=()` |
 | Live Cloud E2E Suite | `npm run test:live` | **PASS (4/4)** | Verified live `https://lyyultfpacocbqytugiv.supabase.co` blocks `anon` table reads, blocks `anon` RPC calls, enforces JWT on `admin-users`, and permanently locks `bootstrap-owner` |
 
 **Total Automated Tests Executed**: **75 passed, 0 failed** (71 local unit/PostgreSQL RLS + 4 live cloud Supabase tests).
