@@ -18,9 +18,6 @@ export default async function DashboardLayout({
   if (!ctx) {
     redirect("/login");
   }
-  if (ctx.profile.must_change_password) {
-    redirect("/auth/reset-password?first_login=1");
-  }
 
   const supabase = await createSupabaseServerClient();
   const { count } = await supabase
