@@ -11,6 +11,7 @@ const eslintConfig = [
       "out/**",
       "scripts/**",
       "supabase/functions/**",
+      "k3ab-dayr-flywt-presentation/**",
     ],
   },
 ];

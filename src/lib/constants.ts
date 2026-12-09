@@ -20,6 +20,8 @@ export const ROLE_LABELS: Record<RoleKey | string, string> = {
   video_editor: "مونتير فيديو",
   designer: "مصمم",
   content_creator: "صانع محتوى",
+  reel_maker: "صانع ريلز",
+  legal_advisor: "مستشار قانوني",
 };
 
 export const CLIENT_STATUS_LABELS: Record<ClientStatus, string> = {

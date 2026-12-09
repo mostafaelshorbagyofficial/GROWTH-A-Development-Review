@@ -70,8 +70,18 @@ export async function updatePasswordAction(newPassword: string): Promise<ActionR
     return errResult("كلمة المرور الجديدة يجب ألا تقل عن 8 أحرف.");
   }
   const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.auth.updateUser({ password: newPassword });
+  const { data: userData, error } = await supabase.auth.updateUser({
+    password: newPassword,
+  });
   if (error) return errResult(error);
+
+  if (userData.user?.id) {
+    await supabase
+      .from("profiles")
+      .update({ must_change_password: false })
+      .eq("id", userData.user.id);
+  }
+  revalidatePath("/", "layout");
   return okResult();
 }
 

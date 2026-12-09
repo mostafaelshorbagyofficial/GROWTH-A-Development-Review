@@ -5,7 +5,9 @@ export type RoleKey =
   | "photographer_videographer"
   | "video_editor"
   | "designer"
-  | "content_creator";
+  | "content_creator"
+  | "reel_maker"
+  | "legal_advisor";
 
 export type PermissionKey =
   | "users.view"
@@ -64,6 +66,7 @@ export interface Profile {
   job_title: string | null;
   avatar_path: string | null;
   is_active: boolean;
+  must_change_password?: boolean;
   created_at: string;
   updated_at: string;
 }
